@@ -1,0 +1,19 @@
+# 打包与构建产物
+*.zip
+dist/
+build/
+
+# 用户导出的配置（含个人按键与位置）
+floating-key-panel-config.json
+*config*.json
+
+# 日志与缓存
+*.log
+node_modules/
+.tmp/
+
+# 系统与编辑器
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
