@@ -29,10 +29,10 @@
 ## 安装
 
 1. 浏览器安装 **Tampermonkey**（Chrome / Edge / Firefox / Safari）。
-2. 点下面的链接直接安装脚本（Tampermonkey 会弹出安装页）：
+2. 打开下面任一链接，Tampermonkey 会拦截并弹出安装页：
 
-   - 最新版（Releases）：<https://github.com/samuelhou/floating-key-panel/releases/latest>
-   - 跟随 main 分支：<https://raw.githubusercontent.com/samuelhou/floating-key-panel/main/floating-key-panel.user.js>
+   - **一键安装（推荐，跟随 main 分支）**：<https://raw.githubusercontent.com/samuelhou/floating-key-panel/main/floating-key-panel.user.js>
+   - 固定版本（v1.5 Release 附件）：<https://github.com/samuelhou/floating-key-panel/releases/tag/v1.5>
 
    也可以打开 Tampermonkey 管理面板 → 新建脚本 → 用本仓库 `floating-key-panel.user.js` 的内容整体替换 → 保存。
 
