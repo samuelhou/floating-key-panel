@@ -1,8 +1,8 @@
 // ==UserScript==
-// @name         网页悬浮按键面板（特定路由显示）
-// @namespace    floating-key-panel
-// @version      1.5
-// @description  网页悬浮按键面板，可自定义单键/组合键映射，仅在指定路由显示，位置记忆，颜色跟随正文
+// @name         街机悬浮按钮面板（特定路由显示）
+// @namespace    arcade-float-buttons
+// @version      1.7
+// @description  悬浮街机大按钮，可自定义单键/组合键映射，仅在指定路由显示，位置记忆，颜色跟随正文
 // @match        http://192.168.1.100:1122/vue/index.html*
 // @grant        GM_setValue
 // @grant        GM_getValue
@@ -32,7 +32,6 @@
 
     /* ======================================================== */
 
-    // 保留旧存储键，升级后继续读取已有配置。
     const STORE_KEY = 'arcade_panel_config_v1';
 
     // 各布局的预设按钮定义（唯一数据源，恢复预设也用它）
@@ -70,6 +69,7 @@
             pos: null,
             font: '',
             fontSize: '',
+            textColor: '',        // 固定正文色，空=自动
             buttons: presetButtons()
         };
     }
@@ -102,14 +102,14 @@
 
             return merged;
         } catch (e) {
-            console.warn('[悬浮按键面板] 配置读取失败，用默认', e);
+            console.warn('[街机面板] 配置读取失败，用默认', e);
             return defaultConfig();
         }
     }
 
     function saveConfig() {
         try { GM_setValue(STORE_KEY, JSON.stringify(config)); }
-        catch (e) { console.warn('[悬浮按键面板] 配置保存失败', e); }
+        catch (e) { console.warn('[街机面板] 配置保存失败', e); }
     }
 
     // 把当前布局的按钮恢复为预设
@@ -117,7 +117,6 @@
         const preset = presetButtons();
         const cur = preset[config.layout];
         if (!cur) return;
-        // 深拷贝，避免引用共享
         config.buttons[config.layout] = cur.map(b => ({
             id: b.id,
             label: b.label,
@@ -205,31 +204,83 @@
         '.read-content', '.chapter-content', '.novel-content',
         '.post-content', '.entry-content'
     ];
-    function countText(el) {
-        if (!el) return 0;
-        const t = el.innerText || el.textContent || '';
-        return t.replace(/\s+/g, '').length;
+
+    function isValidColor(c) {
+        return c && c !== 'rgba(0, 0, 0, 0)' && c !== 'transparent';
     }
-    function findContentElement() {
-        let best = null, bestLen = 0;
+
+    // 找元素下最内层、直接含非空文字节点、且颜色有效的元素
+    function deepestTextElement(root) {
+        if (!root) return null;
+        let best = null;
+        const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+            acceptNode(node) {
+                const t = (node.nodeValue || '').trim();
+                if (!t) return NodeFilter.FILTER_REJECT;
+                const p = node.parentElement;
+                if (!p) return NodeFilter.FILTER_REJECT;
+                const tag = p.tagName;
+                if (tag === 'SCRIPT' || tag === 'STYLE' || tag === 'NOSCRIPT') return NodeFilter.FILTER_REJECT;
+                const cs = getComputedStyle(p);
+                if (cs.display === 'none' || cs.visibility === 'hidden') return NodeFilter.FILTER_REJECT;
+                return NodeFilter.FILTER_ACCEPT;
+            }
+        });
+        let maxLen = 0;
+        let node;
+        while ((node = walker.nextNode())) {
+            const len = (node.nodeValue || '').replace(/\s+/g, '').length;
+            if (len > maxLen) {
+                maxLen = len;
+                best = node.parentElement;
+            }
+        }
+        return maxLen >= 20 ? best : null;
+    }
+
+    function colorFromSelection() {
+        try {
+            const sel = window.getSelection();
+            if (!sel || sel.rangeCount === 0 || sel.isCollapsed) return null;
+            let node = sel.getRangeAt(0).startContainer;
+            while (node && node.nodeType !== 1) node = node.parentElement;
+            if (!node) return null;
+            const c = getComputedStyle(node).color;
+            return isValidColor(c) ? c : null;
+        } catch (_) { return null; }
+    }
+
+    function getTextColor() {
+        // 1. 固定色
+        if (config.textColor && isValidColor(config.textColor)) return config.textColor;
+
+        // 2. 选区所在元素
+        const selColor = colorFromSelection();
+        if (selColor) return selColor;
+
+        // 3. 正文候选容器里最内层含文字元素
         for (const sel of CONTENT_SELECTORS) {
             let nodes;
             try { nodes = document.querySelectorAll(sel); } catch (_) { continue; }
-            nodes.forEach(el => {
-                const len = countText(el);
-                if (len > bestLen) { bestLen = len; best = el; }
-            });
+            for (const el of nodes) {
+                const target = deepestTextElement(el);
+                if (target) {
+                    const c = getComputedStyle(target).color;
+                    if (isValidColor(c)) return c;
+                }
+            }
         }
-        return bestLen >= 50 ? best : null;
-    }
-    function getTextColor() {
-        const content = findContentElement();
-        if (content) {
-            const c = getComputedStyle(content).color;
-            if (c && c !== 'rgba(0, 0, 0, 0)') return c;
+
+        // 4. 整页最内层含文字元素（兜底）
+        const whole = deepestTextElement(document.body);
+        if (whole) {
+            const c = getComputedStyle(whole).color;
+            if (isValidColor(c)) return c;
         }
+
+        // 5. body
         const bc = getComputedStyle(document.body).color;
-        if (bc && bc !== 'rgba(0, 0, 0, 0)') return bc;
+        if (isValidColor(bc)) return bc;
         return FALLBACK_TEXT_COLOR;
     }
 
@@ -239,7 +290,7 @@
 
     function createUI() {
         root = document.createElement('div');
-        root.id = 'floating-key-panel-root';
+        root.id = 'arcade-float-root';
         root.style.cssText = `
             position: fixed !important;
             z-index: 2147483647 !important;
@@ -465,7 +516,6 @@
         const current = (config.buttons[config.layout].find(x => x.id === b.id) || {});
         const keys = current.keys || [];
 
-        // 统一按钮样式
         const btnBase = 'height:34px;padding:0 12px;border-radius:8px;border:none;font-size:13px;font-weight:500;cursor:pointer;line-height:34px;';
         const btnPrimary = btnBase + 'background:#22c55e;color:#fff;flex:1;';
         const btnSecondary = btnBase + 'background:#3a3a3a;color:#ddd;flex:1;';
@@ -488,48 +538,57 @@
         settingBox.innerHTML = `
             <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px;">
                 <div style="font-size:15px;font-weight:600;">按钮设置</div>
-                <div id="floating-key-close" style="cursor:pointer;color:#888;font-size:18px;line-height:1;padding:0 4px;">×</div>
+                <div id="arcade-close" style="cursor:pointer;color:#888;font-size:18px;line-height:1;padding:0 4px;">×</div>
             </div>
 
             <label style="${labelStyle}">显示文字（可留空）</label>
-            <input id="floating-key-label" type="text" value="${escapeHtml(b.label || '')}" style="${inputStyle}" />
+            <input id="arcade-label" type="text" value="${escapeHtml(b.label || '')}" style="${inputStyle}" />
 
             <label style="${labelStyle};margin-top:14px;">按键映射</label>
-            <div id="floating-key-keys-view"
+            <div id="arcade-keys-view"
                 style="min-height:38px;padding:8px 10px;border:1px dashed #555;border-radius:8px;background:#262626;word-break:break-all;font-size:13px;line-height:22px;">
                 ${keys.length ? keys.map(escapeHtml).join(' + ') : '<span style="color:#777;">未设置</span>'}
             </div>
             <div style="margin-top:10px;display:flex;gap:8px;">
-                <button id="floating-key-record" style="${btnBase}background:#3b82f6;color:#fff;flex:1;">录制按键</button>
-                <button id="floating-key-clear" style="${btnSecondary}">清空</button>
+                <button id="arcade-record" style="${btnBase}background:#3b82f6;color:#fff;flex:1;">录制按键</button>
+                <button id="arcade-clear" style="${btnSecondary}">清空</button>
             </div>
 
             <div style="margin-top:18px;display:flex;gap:8px;">
-                <button id="floating-key-cancel" style="${btnSecondary}">取消</button>
-                <button id="floating-key-save" style="${btnPrimary}">保存</button>
+                <button id="arcade-cancel" style="${btnSecondary}">取消</button>
+                <button id="arcade-save" style="${btnPrimary}">保存</button>
             </div>
 
             <div style="margin-top:18px;padding-top:16px;border-top:1px solid #333;">
                 <div style="font-size:13px;font-weight:600;margin-bottom:12px;color:#ccc;">全局</div>
                 <label style="${labelStyle}">按钮尺寸 px（留空=80）</label>
-                <input id="floating-key-size" type="text" value="${escapeHtml(String(config.btnSize || ''))}" placeholder="80" style="${inputStyle}" />
+                <input id="arcade-size" type="text" value="${escapeHtml(String(config.btnSize || ''))}" placeholder="80" style="${inputStyle}" />
                 <label style="${labelStyle};margin-top:12px;">字体名（留空=默认）</label>
-                <input id="floating-key-font" type="text" value="${escapeHtml(config.font || '')}" placeholder="如 Microsoft YaHei" style="${inputStyle}" />
+                <input id="arcade-font" type="text" value="${escapeHtml(config.font || '')}" placeholder="如 Microsoft YaHei" style="${inputStyle}" />
                 <label style="${labelStyle};margin-top:12px;">字号（留空=自适应，可填 12 或 12px）</label>
-                <input id="floating-key-fontsize" type="text" value="${escapeHtml(config.fontSize || '')}" placeholder="如 12" style="${inputStyle}" />
+                <input id="arcade-fontsize" type="text" value="${escapeHtml(config.fontSize || '')}" placeholder="如 12" style="${inputStyle}" />
+            </div>
+
+            <div style="margin-top:18px;padding-top:16px;border-top:1px solid #333;">
+                <div style="font-size:13px;font-weight:600;margin-bottom:12px;color:#ccc;">颜色</div>
+                <div style="display:flex;gap:8px;">
+                    <button id="arcade-use-selection" style="${btnTool}">用选区颜色</button>
+                    <button id="arcade-clear-fixed" style="${btnWarn}">清除固定色</button>
+                </div>
+                <div style="margin-top:8px;font-size:12px;color:#777;">当前：${config.textColor ? escapeHtml(config.textColor) : '自动'}</div>
             </div>
 
             <div style="margin-top:18px;padding-top:16px;border-top:1px solid #333;">
                 <div style="font-size:13px;font-weight:600;margin-bottom:12px;color:#ccc;">布局与配置</div>
                 <div style="display:flex;gap:8px;margin-bottom:8px;">
-                    <button id="floating-key-layout" style="${btnTool}">切换布局</button>
-                    <button id="floating-key-reset-preset" style="${btnWarn}">恢复当前布局预设</button>
+                    <button id="arcade-layout" style="${btnTool}">切换布局</button>
+                    <button id="arcade-reset-preset" style="${btnWarn}">恢复当前布局预设</button>
                 </div>
                 <div style="display:flex;gap:8px;">
-                    <button id="floating-key-export" style="${btnTool}">导出 JSON</button>
-                    <button id="floating-key-import" style="${btnTool}">导入 JSON</button>
+                    <button id="arcade-export" style="${btnTool}">导出 JSON</button>
+                    <button id="arcade-import" style="${btnTool}">导入 JSON</button>
                 </div>
-                <input id="floating-key-import-file" type="file" accept=".json,application/json" style="display:none" />
+                <input id="arcade-import-file" type="file" accept=".json,application/json" style="display:none" />
             </div>
         `;
 
@@ -537,9 +596,9 @@
 
         let recordedKeys = keys.slice();
         let recording = false;
-        const keysView = settingBox.querySelector('#floating-key-keys-view');
-        const labelInput = settingBox.querySelector('#floating-key-label');
-        const recordBtn = settingBox.querySelector('#floating-key-record');
+        const keysView = settingBox.querySelector('#arcade-keys-view');
+        const labelInput = settingBox.querySelector('#arcade-label');
+        const recordBtn = settingBox.querySelector('#arcade-record');
 
         function refreshKeysView() {
             keysView.innerHTML = recordedKeys.length
@@ -571,28 +630,28 @@
             window.removeEventListener('keyup', onRecordKey, true);
         }
         recordBtn.addEventListener('click', startRecord);
-        settingBox.querySelector('#floating-key-clear').addEventListener('click', () => {
+        settingBox.querySelector('#arcade-clear').addEventListener('click', () => {
             recordedKeys = []; refreshKeysView();
         });
 
-        settingBox.querySelector('#floating-key-close').addEventListener('click', closeSetting);
-        settingBox.querySelector('#floating-key-cancel').addEventListener('click', closeSetting);
-        settingBox.querySelector('#floating-key-save').addEventListener('click', () => {
+        settingBox.querySelector('#arcade-close').addEventListener('click', closeSetting);
+        settingBox.querySelector('#arcade-cancel').addEventListener('click', closeSetting);
+        settingBox.querySelector('#arcade-save').addEventListener('click', () => {
             const target = config.buttons[config.layout].find(x => x.id === b.id);
             if (target) {
                 target.label = labelInput.value;
                 target.keys = recordedKeys.slice();
             }
-            const sizeVal = parseInt(settingBox.querySelector('#floating-key-size').value, 10);
+            const sizeVal = parseInt(settingBox.querySelector('#arcade-size').value, 10);
             config.btnSize = (sizeVal && sizeVal >= 24 && sizeVal <= 400) ? sizeVal : DEFAULT_BTN_SIZE;
-            config.font = settingBox.querySelector('#floating-key-font').value.trim();
-            config.fontSize = settingBox.querySelector('#floating-key-fontsize').value.trim();
+            config.font = settingBox.querySelector('#arcade-font').value.trim();
+            config.fontSize = settingBox.querySelector('#arcade-fontsize').value.trim();
             saveConfig();
             renderPanel();
             closeSetting();
         });
 
-        settingBox.querySelector('#floating-key-layout').addEventListener('click', () => {
+        settingBox.querySelector('#arcade-layout').addEventListener('click', () => {
             const i = LAYOUT_ORDER.indexOf(config.layout);
             config.layout = LAYOUT_ORDER[(i + 1) % LAYOUT_ORDER.length];
             saveConfig();
@@ -600,23 +659,44 @@
             closeSetting();
         });
 
-        settingBox.querySelector('#floating-key-reset-preset').addEventListener('click', () => {
+        settingBox.querySelector('#arcade-reset-preset').addEventListener('click', () => {
             if (!confirm('将当前布局的所有按钮恢复为预设（文字和按键），确定？')) return;
             resetCurrentLayoutToPreset();
             closeSetting();
         });
 
-        settingBox.querySelector('#floating-key-export').addEventListener('click', () => {
+        // 用选区颜色
+        settingBox.querySelector('#arcade-use-selection').addEventListener('click', () => {
+            const c = colorFromSelection();
+            if (!c) {
+                alert('请先在页面上用鼠标选中一段正文文字，再点此按钮');
+                return;
+            }
+            config.textColor = c;
+            saveConfig();
+            renderPanel();
+            closeSetting();
+        });
+
+        // 清除固定色
+        settingBox.querySelector('#arcade-clear-fixed').addEventListener('click', () => {
+            config.textColor = '';
+            saveConfig();
+            renderPanel();
+            closeSetting();
+        });
+
+        settingBox.querySelector('#arcade-export').addEventListener('click', () => {
             const data = JSON.stringify(config, null, 2);
             const blob = new Blob([data], { type: 'application/json' });
             const url = URL.createObjectURL(blob);
             const a = document.createElement('a');
-            a.href = url; a.download = 'floating-key-panel-config.json'; a.click();
+            a.href = url; a.download = 'arcade-panel-config.json'; a.click();
             URL.revokeObjectURL(url);
         });
 
-        const fileInput = settingBox.querySelector('#floating-key-import-file');
-        settingBox.querySelector('#floating-key-import').addEventListener('click', () => fileInput.click());
+        const fileInput = settingBox.querySelector('#arcade-import-file');
+        settingBox.querySelector('#arcade-import').addEventListener('click', () => fileInput.click());
         fileInput.addEventListener('change', () => {
             const f = fileInput.files && fileInput.files[0];
             if (!f) return;

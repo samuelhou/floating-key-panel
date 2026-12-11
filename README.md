@@ -1,8 +1,8 @@
-# 网页悬浮按键面板（Floating Key Panel）
+# 街机悬浮按钮面板（Floating Key Panel）
 
 一个面向**网页阅读场景**的轻量级 [Tampermonkey](https://www.tampermonkey.net/) 用户脚本：在页面上显示一个可拖动的悬浮按键面板，按下按钮即向网页派发对应的键盘事件，用来触发网页自身的翻页、复制粘贴等快捷键。
 
-单文件、零依赖、无构建步骤，直接装就能用。
+单文件、零依赖、无构建步骤，直接装就能用。脚本显示名为「街机悬浮按钮面板」，仓库与文件名沿用最初的 `floating-key-panel`。
 
 ![按钮设置窗口](assets/settings.png)
 
@@ -12,9 +12,31 @@
 - **按键自定义**：每个按钮都可改显示文字，并录制单键或组合键（如 `Ctrl + c`）。
 - **外观可调**：按钮尺寸、字体名、字号均可修改，字号留空时按尺寸自适应。
 - **位置记忆**：拖动顶部横条移动面板，位置写入 Tampermonkey 存储，下次打开还在原处。
-- **颜色跟随正文**：按钮边框和文字颜色自动取网页正文颜色，在浅色/深色阅读页都不突兀。
+- **颜色跟随正文**：按钮边框和文字颜色按「固定色 → 选区颜色 → 正文容器 → 整页 → body」逐级取值，浅色/深色阅读页都不突兀。
 - **配置可迁移**：设置窗口支持导出/导入 JSON，也能把当前布局一键恢复为预设。
 - **按路由显示**：仅当 URL 命中指定条件时显示面板，不干扰其他页面。
+
+## 颜色
+
+按钮颜色由两个东西决定：一个可选的固定色 `textColor`，以及页面本身。
+
+取色优先级（从高到低）：
+
+1. **固定色** `config.textColor`——在设置窗口「颜色」区用「用选区颜色」写入，或直接改配置 JSON。
+2. **选区所在元素**——你在页面上选中正文时，取选区起点所在元素的 `color`。
+3. **正文候选容器内最内层含文字元素**——按 `CONTENT_SELECTORS` 逐个匹配，取最内层、直接含文字且可见的元素。
+4. **整页最内层含文字元素**——上面都找不到时的整页兜底。
+5. **`body` 颜色**，再退回 `#000000`。
+
+设置窗口「颜色」区有三个信息：
+
+| 控件 | 作用 |
+|---|---|
+| 用选区颜色 | 先在页面上选中一段正文，再点此按钮，把该处颜色写为固定色 |
+| 清除固定色 | 把 `textColor` 置空，恢复上面的自动取色 |
+| 当前：… | 显示当前是固定色（如 `rgb(74, 59, 38)`）还是 `自动` |
+
+固定色的好处是不受页面改版、懒加载重排影响；缺点是换了主题（浅色↔深色）需要手动再取一次。
 
 ## 布局
 
@@ -32,7 +54,7 @@
 2. 打开下面任一链接，Tampermonkey 会拦截并弹出安装页：
 
    - **一键安装（推荐，跟随 main 分支）**：<https://raw.githubusercontent.com/samuelhou/floating-key-panel/main/floating-key-panel.user.js>
-   - 固定版本（v1.5 Release 附件）：<https://github.com/samuelhou/floating-key-panel/releases/tag/v1.5>
+   - 固定版本（v1.7 Release 附件）：<https://github.com/samuelhou/floating-key-panel/releases/tag/v1.7>
 
    也可以打开 Tampermonkey 管理面板 → 新建脚本 → 用本仓库 `floating-key-panel.user.js` 的内容整体替换 → 保存。
 
@@ -54,7 +76,7 @@
 | 右键按钮 | 打开该按钮的设置窗口 |
 | 拖动顶部灰色横条 | 移动面板，松手后自动保存位置 |
 
-设置窗口里可以：改显示文字、录制/清空按键映射、调全局按钮尺寸与字体字号、切换布局、恢复当前布局预设、导出/导入 JSON。
+设置窗口里可以：改显示文字、录制/清空按键映射、调全局按钮尺寸与字体字号、设置颜色（固定色或自动）、切换布局、恢复当前布局预设、导出/导入 JSON。
 
 ## 适配自己的网站
 
@@ -69,20 +91,23 @@
   const TARGET_HASH_KEYWORD = '';
   ```
 
+- **改颜色来源**：把正文容器的选择器加进脚本的 `CONTENT_SELECTORS`；取色优先级见上文「颜色」。
 - 脚本监听 `hashchange`、`popstate`，并包装了 `history.pushState` / `replaceState`，单页应用里路由变化后显示状态会同步更新。
 
 ## 配置与存储
 
 - 配置通过 `GM_getValue` / `GM_setValue` 存在 Tampermonkey 侧，不使用网页的 LocalStorage，换站不会串配置。
-- 存储键沿用历史名称 `arcade_panel_config_v1`，从旧版升级会继续读取原有设置，无需重配。
-- 配置内容包括：当前布局、按钮尺寸、面板位置、字体、字号，以及每个布局下各按钮的文字与按键映射。
-- 设置窗口的「导出 JSON」适合备份或迁移到其他浏览器；「导入 JSON」会与默认配置合并后保存。
+- 存储键为 `arcade_panel_config_v1`，从旧版升级会继续读取原有设置，无需重配。
+- 配置内容包括：当前布局、按钮尺寸、面板位置、字体、字号、固定色 `textColor`，以及每个布局下各按钮的文字与按键映射。
+- `textColor` 为空字符串表示自动取色；写入值形如 `rgb(74, 59, 38)`。
+- 设置窗口的「导出 JSON」会下载 `arcade-panel-config.json`，适合备份或迁移到其他浏览器；「导入 JSON」会与默认配置合并后保存。
 
 ## 技术说明与限制
 
-- 原生 JavaScript + DOM + CSS Grid，无框架、无网络请求、无构建。
+- 原生 JavaScript + DOM + CSS Grid + `TreeWalker`，无框架、无网络请求、无构建。
 - 按键通过在当前活动元素上派发 `KeyboardEvent`（`bubbles: true`、`cancelable: true`、`composed: true`）模拟，而非操作系统级键盘输入。
 - 这类事件不是 **Trusted Events**。网页如果显式校验 `isTrusted`，或不接受合成事件，对应快捷键可能不生效。
+- 取色依赖 `getComputedStyle`，跨域 iframe 内的正文读不到；页面用 Canvas 渲染文字时也取不到颜色。
 - 页面焦点、网页自身的快捷键实现、iframe 结构都会影响实际效果。
 
 更细的排查与调试方法见 [docs/FAQ.md](docs/FAQ.md) 和 [docs/适配与调试.md](docs/适配与调试.md)。
@@ -104,7 +129,12 @@ floating-key-panel/
 
 ## 版本
 
-当前版本：`1.5`（标签 [`v1.5`](https://github.com/samuelhou/floating-key-panel/releases/tag/v1.5)）
+当前版本：`1.7`（标签 [`v1.7`](https://github.com/samuelhou/floating-key-panel/releases/tag/v1.7)）
+
+更新记录：
+
+- `1.7`：取色改为「固定色 → 选区 → 正文容器最内层 → 整页最内层 → body」五级；新增配置字段 `textColor`；设置面板新增「颜色」区（用选区颜色 / 清除固定色 / 显示当前模式）。
+- `1.5`：首个公开发布版本。
 
 ## 参与
 
@@ -118,8 +148,10 @@ Issue 和 PR 都欢迎；改动脚本请保持单文件、无第三方依赖。�
 
 ## English summary
 
-**Floating Key Panel** is a single-file Tampermonkey userscript that renders a draggable floating button pad on reading pages and dispatches synthetic `KeyboardEvent`s (e.g. `PageDown`, `Ctrl+C`, arrow keys) to the page when a button is pressed. It offers three layouts (2-key, bump 4-key, 2×3 grid), per-button label and key-combo recording, adjustable size/font, remembered position, colors sampled from the page content, and JSON config import/export — stored via `GM_getValue` / `GM_setValue`.
+**Arcade Floating Key Panel** (repo `floating-key-panel`) is a single-file Tampermonkey userscript that renders a draggable floating button pad on reading pages and dispatches synthetic `KeyboardEvent`s (e.g. `PageDown`, `Ctrl+C`, arrow keys) to the page when a button is pressed. It offers three layouts (2-key, bump 4-key, 2×3 grid), per-button label and key-combo recording, adjustable size/font, remembered position, JSON config import/export via `GM_getValue` / `GM_setValue`.
 
-Install `floating-key-panel.user.js` after editing its `@match` line to your own site. Unsupported `@match` targets simply never show the panel. Events are synthetic and untrusted; pages that require trusted events may ignore them.
+Button color follows an explicit priority chain: fixed `textColor` → color of the element at the current selection → deepest text element inside known content containers → deepest text element on the page → `body` color. The settings panel has a **Color** section to capture the color of a text selection as a fixed value, clear it back to automatic, and show which mode is active.
+
+Install `floating-key-panel.user.js` after editing its `@match` line to your own site. Events are synthetic and untrusted; pages that require trusted events may ignore them.
 
 MIT licensed.

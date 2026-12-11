@@ -4,7 +4,7 @@ dist/
 build/
 
 # 用户导出的配置（含个人按键与位置）
-floating-key-panel-config.json
+arcade-panel-config.json
 *config*.json
 
 # 日志与缓存
