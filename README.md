@@ -13,6 +13,7 @@
 - **外观可调**：按钮尺寸、字体名、字号均可修改，字号留空时按尺寸自适应。
 - **位置记忆**：拖动顶部横条移动面板，位置写入 Tampermonkey 存储，下次打开还在原处。
 - **颜色跟随正文**：按钮边框和文字颜色按「固定色 → 选区颜色 → 正文容器 → 整页 → body」逐级取值，浅色/深色阅读页都不突兀。
+- **自动跟随页面变化**：监听正文 DOM 变动与路由跳转，节流 200ms 重绘；翻页、Vue 异步渲染、主题切换后颜色会自动跟上。
 - **配置可迁移**：设置窗口支持导出/导入 JSON，也能把当前布局一键恢复为预设。
 - **按路由显示**：仅当 URL 命中指定条件时显示面板，不干扰其他页面。
 
@@ -54,7 +55,7 @@
 2. 打开下面任一链接，Tampermonkey 会拦截并弹出安装页：
 
    - **一键安装（推荐，跟随 main 分支）**：<https://raw.githubusercontent.com/samuelhou/floating-key-panel/main/floating-key-panel.user.js>
-   - 固定版本（v1.7 Release 附件）：<https://github.com/samuelhou/floating-key-panel/releases/tag/v1.7>
+   - 固定版本（v1.8 Release 附件）：<https://github.com/samuelhou/floating-key-panel/releases/tag/v1.8>
 
    也可以打开 Tampermonkey 管理面板 → 新建脚本 → 用本仓库 `floating-key-panel.user.js` 的内容整体替换 → 保存。
 
@@ -108,6 +109,8 @@
 - 按键通过在当前活动元素上派发 `KeyboardEvent`（`bubbles: true`、`cancelable: true`、`composed: true`）模拟，而非操作系统级键盘输入。
 - 这类事件不是 **Trusted Events**。网页如果显式校验 `isTrusted`，或不接受合成事件，对应快捷键可能不生效。
 - 取色依赖 `getComputedStyle`，跨域 iframe 内的正文读不到；页面用 Canvas 渲染文字时也取不到颜色。
+- 用 `MutationObserver` 监听 `document.body` 的 `childList` / `subtree` / `characterData`，变化合并后节流 200ms 重绘；路由变化（`hashchange`、`popstate`、包装后的 `pushState`/`replaceState`）在 0ms / 300ms / 800ms 各补一次重绘，`load` 后再补 300ms 与 1000ms。
+- 重绘前记录 `lastAppliedColor`；切换布局、用选区颜色、清除固定色、导入配置时重置它。注意 v1.8 的短路判断写在清空按钮容器之后，实际不会跳过重建，见 [docs/FAQ.md](docs/FAQ.md) 的「已知问题」。
 - 页面焦点、网页自身的快捷键实现、iframe 结构都会影响实际效果。
 
 更细的排查与调试方法见 [docs/FAQ.md](docs/FAQ.md) 和 [docs/适配与调试.md](docs/适配与调试.md)。
@@ -129,10 +132,11 @@ floating-key-panel/
 
 ## 版本
 
-当前版本：`1.7`（标签 [`v1.7`](https://github.com/samuelhou/floating-key-panel/releases/tag/v1.7)）
+当前版本：`1.8`（标签 [`v1.8`](https://github.com/samuelhou/floating-key-panel/releases/tag/v1.8)）
 
 更新记录：
 
+- `1.8`：新增 `MutationObserver` 监听正文变化，节流 200ms 自动重绘；路由变化后 0/300/800ms 多次重绘，`load` 后补 300/1000ms，适配 Vue 异步渲染；新增 `lastAppliedColor` 记录并在布局、取色、导入等操作后重置。
 - `1.7`：取色改为「固定色 → 选区 → 正文容器最内层 → 整页最内层 → body」五级；新增配置字段 `textColor`；设置面板新增「颜色」区（用选区颜色 / 清除固定色 / 显示当前模式）。
 - `1.5`：首个公开发布版本。
 
@@ -151,6 +155,8 @@ Issue 和 PR 都欢迎；改动脚本请保持单文件、无第三方依赖。�
 **Arcade Floating Key Panel** (repo `floating-key-panel`) is a single-file Tampermonkey userscript that renders a draggable floating button pad on reading pages and dispatches synthetic `KeyboardEvent`s (e.g. `PageDown`, `Ctrl+C`, arrow keys) to the page when a button is pressed. It offers three layouts (2-key, bump 4-key, 2×3 grid), per-button label and key-combo recording, adjustable size/font, remembered position, JSON config import/export via `GM_getValue` / `GM_setValue`.
 
 Button color follows an explicit priority chain: fixed `textColor` → color of the element at the current selection → deepest text element inside known content containers → deepest text element on the page → `body` color. The settings panel has a **Color** section to capture the color of a text selection as a fixed value, clear it back to automatic, and show which mode is active.
+
+A `MutationObserver` on `document.body` and route hooks keep the panel in sync with the page: re-render is throttled to 200 ms, extra passes run 300/800 ms after navigation and 300/1000 ms after `load`, and an unchanged color with the same button count skips rebuilding to avoid flicker.
 
 Install `floating-key-panel.user.js` after editing its `@match` line to your own site. Events are synthetic and untrusted; pages that require trusted events may ignore them.
 

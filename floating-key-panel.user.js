@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         街机悬浮按钮面板（特定路由显示）
 // @namespace    arcade-float-buttons
-// @version      1.7
+// @version      1.8
 // @description  悬浮街机大按钮，可自定义单键/组合键映射，仅在指定路由显示，位置记忆，颜色跟随正文
 // @match        http://192.168.1.100:1122/vue/index.html*
 // @grant        GM_setValue
@@ -14,43 +14,32 @@
 
     /* ===================== 可自定义区域 ===================== */
 
-    // 触发显示的面板条件：当前 URL 的 hash 包含此关键字才显示面板。
     const TARGET_HASH_KEYWORD = 'chapter';
 
-    // 生效网站改上面 @match 行即可。
-
-    const LAYOUT_V2   = 'v2';       // 上下两键
-    const LAYOUT_BUMP = 'bump';     // 凸字形：上1下3（4键）
-    const LAYOUT_GRID = 'grid6';    // 两排三列（6键）
+    const LAYOUT_V2   = 'v2';
+    const LAYOUT_BUMP = 'bump';
+    const LAYOUT_GRID = 'grid6';
     const LAYOUT_ORDER = [LAYOUT_V2, LAYOUT_BUMP, LAYOUT_GRID];
 
-    // 默认按钮尺寸
     const DEFAULT_BTN_SIZE = 80;
-
-    // 正文颜色兜底（页面读不到时用）
     const FALLBACK_TEXT_COLOR = '#000000';
 
     /* ======================================================== */
 
     const STORE_KEY = 'arcade_panel_config_v1';
 
-    // 各布局的预设按钮定义（唯一数据源，恢复预设也用它）
     function presetButtons() {
         return {
-            // 双键：上 PageUp，下 PageDown
             v2: [
                 { id: 'v1', label: 'PageUp',   keys: ['PageUp'] },
                 { id: 'v2', label: 'PageDown', keys: ['PageDown'] }
             ],
-            // 凸字槽位：上中=idx0，下左=idx1，下中=idx2，下右=idx3
-            // 对应物理键盘 上、左、下、右
             bump: [
                 { id: 'b1', label: '↑', keys: ['ArrowUp'] },
                 { id: 'b2', label: '←', keys: ['ArrowLeft'] },
                 { id: 'b3', label: '↓', keys: ['ArrowDown'] },
                 { id: 'b4', label: '→', keys: ['ArrowRight'] }
             ],
-            // 两排三列：第一排 复制、上、粘贴；第二排 左、下、右
             grid6: [
                 { id: 'g1', label: '复制', keys: ['Ctrl', 'c'] },
                 { id: 'g2', label: '↑',    keys: ['ArrowUp'] },
@@ -69,7 +58,7 @@
             pos: null,
             font: '',
             fontSize: '',
-            textColor: '',        // 固定正文色，空=自动
+            textColor: '',
             buttons: presetButtons()
         };
     }
@@ -85,21 +74,15 @@
             const merged = Object.assign(d, c, {
                 buttons: Object.assign(d.buttons, c.buttons || {})
             });
-
-            // 旧布局名迁移
             if (merged.layout === 'abxy') merged.layout = LAYOUT_BUMP;
             if (c.buttons && c.buttons.abxy && !c.buttons.bump) {
                 merged.buttons.bump = c.buttons.abxy;
             }
-            // 尺寸迁移：旧默认 160 -> 80
             if (!merged.btnSize || merged.btnSize === 160) merged.btnSize = DEFAULT_BTN_SIZE;
-
-            // 清理废弃字段
             delete merged.colorMode;
             Object.keys(merged.buttons).forEach(k => {
                 (merged.buttons[k] || []).forEach(b => { delete b.color; });
             });
-
             return merged;
         } catch (e) {
             console.warn('[街机面板] 配置读取失败，用默认', e);
@@ -112,7 +95,6 @@
         catch (e) { console.warn('[街机面板] 配置保存失败', e); }
     }
 
-    // 把当前布局的按钮恢复为预设
     function resetCurrentLayoutToPreset() {
         const preset = presetButtons();
         const cur = preset[config.layout];
@@ -209,7 +191,6 @@
         return c && c !== 'rgba(0, 0, 0, 0)' && c !== 'transparent';
     }
 
-    // 找元素下最内层、直接含非空文字节点、且颜色有效的元素
     function deepestTextElement(root) {
         if (!root) return null;
         let best = null;
@@ -251,14 +232,11 @@
     }
 
     function getTextColor() {
-        // 1. 固定色
         if (config.textColor && isValidColor(config.textColor)) return config.textColor;
 
-        // 2. 选区所在元素
         const selColor = colorFromSelection();
         if (selColor) return selColor;
 
-        // 3. 正文候选容器里最内层含文字元素
         for (const sel of CONTENT_SELECTORS) {
             let nodes;
             try { nodes = document.querySelectorAll(sel); } catch (_) { continue; }
@@ -271,14 +249,12 @@
             }
         }
 
-        // 4. 整页最内层含文字元素（兜底）
         const whole = deepestTextElement(document.body);
         if (whole) {
             const c = getComputedStyle(whole).color;
             if (isValidColor(c)) return c;
         }
 
-        // 5. body
         const bc = getComputedStyle(document.body).color;
         if (isValidColor(bc)) return bc;
         return FALLBACK_TEXT_COLOR;
@@ -287,6 +263,7 @@
     // ---------- UI ----------
     let root, panel, handle, btnWrap;
     let pressedKeys = [];
+    let lastAppliedColor = '';
 
     function createUI() {
         root = document.createElement('div');
@@ -338,19 +315,54 @@
 
         bindDrag();
 
-        window.addEventListener('hashchange', updateVisibility);
-        window.addEventListener('popstate', updateVisibility);
+        window.addEventListener('hashchange', onRouteChange);
+        window.addEventListener('popstate', onRouteChange);
         const _push = history.pushState;
         history.pushState = function () {
             _push.apply(this, arguments);
-            setTimeout(updateVisibility, 0);
+            onRouteChange();
         };
         const _replace = history.replaceState;
         history.replaceState = function () {
             _replace.apply(this, arguments);
-            setTimeout(updateVisibility, 0);
+            onRouteChange();
         };
-        window.addEventListener('resize', () => setTimeout(renderPanel, 100));
+        window.addEventListener('resize', scheduleRender);
+
+        // 监听正文 DOM 变化，节流重绘
+        startObserver();
+    }
+
+    // 路由变化：立刻 + 延迟重绘（Vue 渲染可能滞后）
+    function onRouteChange() {
+        updateVisibility();
+        scheduleRender();
+        setTimeout(scheduleRender, 300);
+        setTimeout(scheduleRender, 800);
+    }
+
+    // 节流重绘
+    let renderTimer = null;
+    function scheduleRender() {
+        if (renderTimer) return;
+        renderTimer = setTimeout(() => {
+            renderTimer = null;
+            if (root && root.style.display !== 'none') renderPanel();
+        }, 200);
+    }
+
+    // MutationObserver 监听正文变化
+    let observer = null;
+    function startObserver() {
+        if (observer) return;
+        observer = new MutationObserver(() => {
+            scheduleRender();
+        });
+        observer.observe(document.body, {
+            childList: true,
+            subtree: true,
+            characterData: true
+        });
     }
 
     function updateVisibility() {
@@ -367,6 +379,13 @@
 
         const list = config.buttons[config.layout] || [];
         const textColor = getTextColor();
+
+        // 颜色没变且按钮已存在时，避免无意义重建
+        if (textColor === lastAppliedColor && btnWrap.children.length === list.length) {
+            applyPosition();
+            return;
+        }
+        lastAppliedColor = textColor;
 
         if (config.layout === LAYOUT_V2) {
             btnWrap.style.gridTemplateColumns = `${size}px`;
@@ -655,6 +674,7 @@
             const i = LAYOUT_ORDER.indexOf(config.layout);
             config.layout = LAYOUT_ORDER[(i + 1) % LAYOUT_ORDER.length];
             saveConfig();
+            lastAppliedColor = '';
             renderPanel();
             closeSetting();
         });
@@ -665,7 +685,6 @@
             closeSetting();
         });
 
-        // 用选区颜色
         settingBox.querySelector('#arcade-use-selection').addEventListener('click', () => {
             const c = colorFromSelection();
             if (!c) {
@@ -674,14 +693,15 @@
             }
             config.textColor = c;
             saveConfig();
+            lastAppliedColor = '';
             renderPanel();
             closeSetting();
         });
 
-        // 清除固定色
         settingBox.querySelector('#arcade-clear-fixed').addEventListener('click', () => {
             config.textColor = '';
             saveConfig();
+            lastAppliedColor = '';
             renderPanel();
             closeSetting();
         });
@@ -712,6 +732,7 @@
                     if (!config.btnSize) config.btnSize = DEFAULT_BTN_SIZE;
                     delete config.colorMode;
                     saveConfig();
+                    lastAppliedColor = '';
                     renderPanel();
                     closeSetting();
                 } catch (e) {
@@ -741,7 +762,10 @@
         createUI();
         renderPanel();
         updateVisibility();
-        window.addEventListener('load', () => setTimeout(renderPanel, 300));
+        window.addEventListener('load', () => {
+            setTimeout(renderPanel, 300);
+            setTimeout(renderPanel, 1000);
+        });
     }
 
     if (document.readyState === 'loading') {
