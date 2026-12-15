@@ -4,17 +4,18 @@
 
 单文件、零依赖、无构建；改脚本头部 `@match` 一行就能挪到自己的站点。仓库与文件名沿用最初的 `floating-key-panel`，脚本显示名为「街机悬浮按钮面板」。
 
-![按钮设置窗口](assets/settings.png)
+![面板设置窗口的「外观」分区](assets/settings.png)
 
 ## 功能
 
-- **三种布局**：双键 `v2`、凸字形四键 `bump`、两行三列 `grid6`，设置里循环切换。
+- **三种布局**：双键 `v2`、凸字形四键 `bump`、两行三列 `grid6`，在设置窗口里直接选择。
 - **按键自定义**：每个按钮独立设置显示文字，可录制单键或组合键（如 `Ctrl + c`）。
-- **外观可调**：按钮尺寸、字体、字号，字号留空时按尺寸自适应。
+- **外观可调**：按钮尺寸（24–400 px，滑块与数字联动）、字体、字号，字号留空时按尺寸自适应。
 - **位置记忆**：拖动顶部横条移动面板，位置写入 Tampermonkey 存储。
 - **颜色跟随正文**：五级取色，可存为固定色；翻页、换主题后自动重绘。
-- **配置可迁移**：导出 / 导入 JSON，按布局一键恢复预设。
+- **配置可迁移**：导出 / 导入 JSON 时会校验结构，按布局一键恢复预设。
 - **按路由显示**：仅在 URL 命中条件时出现，不干扰其他页面。
+- **重新整理的设置窗口**：分为「按钮 / 外观 / 布局与配置」三个分区，带草稿保存、输入校验、未保存提示与键盘操作，窄屏时变为底部面板。
 
 ## 布局
 
@@ -24,14 +25,14 @@
 | `bump` | 上方一个、下方三个 | `↑`、`←`、`↓`、`→` | <img src="assets/layout-bump.png" width="230" alt="bump 布局"> |
 | `grid6` | 两行三列 | 复制（`Ctrl+C`）、`↑`、粘贴（`Ctrl+V`）、`←`、`↓`、`→` | <img src="assets/layout-grid6.png" width="230" alt="grid6 布局"> |
 
-布局切换与「恢复当前布局预设」在设置窗口底部；恢复预设只影响当前布局。
+布局切换与恢复预设位于设置窗口的「布局与配置」分区；恢复预设只影响所选布局，而且与其他修改一样，点击「保存」后才会生效。
 
 ## 安装
 
 1. 浏览器安装 **Tampermonkey**（Chrome / Edge / Firefox / Safari）。
 2. 打开安装链接，Tampermonkey 会拦截并弹出安装页：
    - 跟随 main 分支（推荐）：<https://raw.githubusercontent.com/samuelhou/floating-key-panel/main/floating-key-panel.user.js>
-   - 固定版本 v1.8：<https://github.com/samuelhou/floating-key-panel/releases/tag/v1.8>
+   - 上一个已发布版本 v1.8：<https://github.com/samuelhou/floating-key-panel/releases/tag/v1.8>
 3. 把脚本头部的 `@match` 换成你要用的网站：
 
 ```javascript
@@ -54,19 +55,33 @@
 
 设置窗口里可以改文字、录制按键、调尺寸与字体、设置颜色、切换布局、导入导出配置。
 
+### 设置窗口
+
+右键任一按钮即可打开。窗口顶部有三个分区，可用鼠标点击，也可以用左右方向键切换：
+
+| 分区 | 内容 |
+|---|---|
+| 按钮 | 当前按钮的显示文字、按键映射，录制 / 清空按键 |
+| 外观 | 按钮尺寸、字体、字号、自动取色 / 固定色 |
+| 布局与配置 | 三种布局的选择卡片、恢复所选布局预设、导出 / 导入 JSON |
+
+所有修改先保存在窗口草稿中，点「保存」统一生效；点「取消」直接丢弃。有未保存修改时，点 ×、按 Esc 或从另一个按钮重新打开设置，会先确认是否放弃。导入配置、使用选区颜色、恢复布局预设也不会自动关闭窗口，结果同样在点击「保存」后生效，方便在应用前检查。
+
+录制按键时按下目标单键或组合键即可，Esc 取消录制并保留原来的映射。窗口使用 Shadow DOM 隔离宿主页面样式，在小屏上会自动改为贴近屏幕底部的面板，内容区可以滚动。
+
 ## 颜色
 
 取色优先级（高 → 低）：固定色 `textColor` → 选区所在元素 → `CONTENT_SELECTORS` 容器内最内层文字元素 → 整页最内层文字元素 → `body`，最后兜底 `#000000`。
 
-设置窗口「颜色」区：
+设置窗口「外观」分区的「颜色」区：
 
 | 控件 | 作用 |
 |---|---|
-| 用选区颜色 | 先在页面上选中一段正文，再点它，把该处颜色存为固定色 |
-| 清除固定色 | 把 `textColor` 置空，恢复自动取色 |
-| 当前 | 显示固定色值（如 `rgb(74, 59, 38)`）或 `自动` |
+| 颜色卡片 | 显示「跟随正文」及当前自动解析到的色值，或「固定颜色」及具体色值（如 `rgb(74, 59, 38)`） |
+| 用选区颜色 | 先在页面上选中一段正文，再点它，把该处颜色作为固定色写入草稿；点「保存」后生效 |
+| 恢复自动取色 | 把 `textColor` 置空，回到自动取色；当前没有固定色时不可用 |
 
-固定色不受页面改版、懒加载重排影响，但浅色/深色主题切换后需要重新取一次。取色细节见 [适配与调试](docs/适配与调试.md#4-取正文颜色)。
+固定色不受页面改版、懒加载重排影响，但浅色/深色主题切换后需要重新取一次。打开设置窗口后仍然可以回到页面拖选正文，再点「用选区颜色」。取色细节见 [适配与调试](docs/适配与调试.md#4-取正文颜色)。
 
 ## 适配自己的网站
 
@@ -87,7 +102,6 @@ const TARGET_HASH_KEYWORD = 'chapter';   // '' = 始终显示
 - 按键通过合成 `KeyboardEvent` 派发，`isTrusted` 恒为 `false`；网页若校验可信事件，快捷键可能不生效。
 - 取色依赖 `getComputedStyle`，跨域 iframe 与 Canvas 渲染的文字取不到。
 - 配置存在 Tampermonkey 侧（键 `arcade_panel_config_v1`），不使用网页 LocalStorage；导出文件为 `arcade-panel-config.json`。
-- v1.8 的「颜色未变时不重建」短路写在清空按钮容器之后，实际仍会重建（不影响显示与按键），详见 [FAQ 已知问题](docs/FAQ.md#已知问题)。
 
 ## 文档
 
@@ -97,7 +111,7 @@ const TARGET_HASH_KEYWORD = 'chapter';   // '' = 始终显示
 
 ## 版本
 
-当前版本 `1.8`，下载与历史版本见 [Releases](https://github.com/samuelhou/floating-key-panel/releases)。
+当前版本 `1.9`，下载与历史版本见 [Releases](https://github.com/samuelhou/floating-key-panel/releases)。
 
 ## License
 
@@ -109,4 +123,4 @@ const TARGET_HASH_KEYWORD = 'chapter';   // '' = 始终显示
 
 **Arcade Floating Key Panel** is a single-file Tampermonkey userscript that shows a draggable key pad on reading pages and dispatches synthetic `KeyboardEvent`s (PageDown, Ctrl+C, arrow keys) to the page. It has three layouts, per-button labels and key-combo recording, adjustable size/font, remembered position, colors sampled from the page text (with an optional fixed color), and JSON config import/export via `GM_getValue` / `GM_setValue`.
 
-A `MutationObserver` plus route hooks keep the panel in sync with DOM changes, throttled to 200 ms. Edit the `@match` line before use; events are untrusted, so pages that require trusted events may ignore them. MIT licensed.
+The v1.9 settings dialog is split into Buttons, Appearance, and Layout & config tabs inside a Shadow DOM, with draft editing, validation, dirty-state confirmation, direct layout selection, and a responsive bottom-sheet layout on narrow screens. A `MutationObserver` plus route hooks keep the panel in sync with DOM changes, throttled to 200 ms. Edit the `@match` line before use; events are untrusted, so pages that require trusted events may ignore them. MIT licensed.
