@@ -38,14 +38,18 @@
 
     const TAB_ORDER = ['button', 'appearance', 'layout'];
 
-    // 浏览器按字体族名匹配系统字体。Word 等程序常展示带字重/字形后缀的全名，
-    // 例如「方正金陵 Bold」；这些后缀会在解析时逐级去掉，作为候选族名。
-    const FONT_STYLE_TOKENS = new Set([
+    // 浏览器按字体族名匹配系统字体。Word 等程序常展示带字重、字形、简繁覆盖
+    // 或字符集后缀的全名，例如「方正金陵 Bold」「方正新楷体_GBK」；这些后缀会
+    // 在解析时逐级去掉，作为候选族名。
+    const FONT_SUFFIX_TOKENS = new Set([
         'thin', 'hairline', 'extralight', 'ultralight', 'light', 'semilight',
         'regular', 'normal', 'roman', 'book', 'medium', 'demibold', 'semibold',
         'bold', 'extrabold', 'ultrabold', 'black', 'heavy',
         'italic', 'oblique', 'condensed', 'narrow', 'wide', 'expanded',
-        'extra', 'semi', 'demi', 'ultra', 'b', 'r', 'l'
+        'extra', 'semi', 'demi', 'ultra', 'b', 'r', 'l', 'm', 'u',
+        '常规', '中等', '粗体', '细体', '中粗', '中细', '特粗', '特细', '标准',
+        '简繁', '简体', '繁体', '简', '繁', '简体中文', '繁体中文',
+        'gbk', 'gb2312', 'gb18030', 'gb', 'big5', 'big5hkscs', 'hkscs', 'unicode', 'ucs'
     ]);
 
     /* ===================== 配置模型 ===================== */
@@ -465,12 +469,27 @@
 
         add(original);
         let current = original;
-        for (let i = 0; i < 6; i++) {
-            const match = current.match(/^(.*?)(?:[\s_-]+)([A-Za-z]+)$/);
-            if (!match) break;
-            const base = match[1].trim();
-            const token = match[2].toLowerCase();
-            if (!base || !FONT_STYLE_TOKENS.has(token)) break;
+        for (let i = 0; i < 10; i++) {
+            const parenthetical = current.match(/^(.*?)(?:[\s]*[\(（][^()（）]*[\)）])+$/);
+            if (parenthetical && parenthetical[1].trim()) {
+                current = parenthetical[1].trim();
+                add(current);
+                continue;
+            }
+
+            const match = current.match(/^(.*?)(?:[\s_-]+)([A-Za-z0-9\u3400-\u9fff]+)$/);
+            let base = '';
+            if (match) {
+                const token = match[2].toLowerCase();
+                if (FONT_SUFFIX_TOKENS.has(token) || /^gb18030l\d+$/.test(token)) {
+                    base = match[1].trim();
+                }
+            }
+            if (!base) {
+                const attached = current.match(/^(.*?)(简体中文|繁体中文|简繁|简体|繁体)$/);
+                if (attached && attached[1].trim()) base = attached[1].trim();
+            }
+            if (!base) break;
             current = base;
             add(base);
         }
@@ -1455,7 +1474,7 @@
                                         spellcheck="false" placeholder="页面默认字体"
                                         aria-describedby="arcade-font-help arcade-font-warning">
                                     <p class="field-warning" id="arcade-font-warning" role="status" hidden></p>
-                                    <p class="field-help" id="arcade-font-help">留空用页面默认字体；带 Bold / Regular 等字重后缀时，会尝试字体族名。</p>
+                                    <p class="field-help" id="arcade-font-help">留空用页面默认字体；会自动尝试去掉 Bold / Regular、简繁、_GBK 等后缀后的字体族名。</p>
                                 </div>
                                 <div class="field">
                                     <label class="field-label" for="arcade-fontsize">字号</label>
