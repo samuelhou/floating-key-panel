@@ -82,6 +82,8 @@
 
 如果浏览器仍检测不到对应字体，字体输入框下方会显示琥珀色提示（不会阻止保存）；可检查字体是否已对当前 Windows 用户安装，或只填字体族名后重试。
 
+> 上述字体名称仅用于说明字体族名解析；本脚本不包含、不分发字体文件，字体版权归各自权利人所有。详见下方[字体版权声明](#字体版权声明)。
+
 ## 颜色
 
 取色优先级（高 → 低）：固定色 `textColor` → 选区所在元素 → `CONTENT_SELECTORS` 容器内最内层文字元素 → 整页最内层文字元素 → `body`，最后兜底 `#000000`。
@@ -126,6 +128,16 @@ const TARGET_HASH_KEYWORD = 'chapter';   // '' = 始终显示
 
 当前版本 `1.9.1`，下载与历史版本见 [Releases](https://github.com/samuelhou/floating-key-panel/releases)。
 
+## 字体版权声明
+
+本脚本不包含、不嵌入、也不分发任何字体文件，只通过浏览器使用用户系统中已安装的字体。README、FAQ、调试文档和更新记录中出现的字体名称仅用于说明字体族名或后缀解析，不构成对字体使用的授权。
+
+- 「方正金陵」「方正新楷体」「方正宋刻本秀楷」等方正字库系列字体的美术作品、字库软件及相关权利归**北京北大方正电子有限公司**（[方正字库](https://www.foundertype.com/)）所有。具体授权范围与条件以其[知识产权用户许可协议](https://www.foundertype.com/index.php/About/powerAllowPro.html)为准。
+- Microsoft YaHei、Segoe UI 等第三方字体和名称归其各自权利人所有。
+- 本仓库的 [MIT License](LICENSE) 仅适用于本项目的脚本和文档，不适用于任何第三方字体、字体文件或商标。如需在商业或其他受许可限制的场景中使用这些字体，请自行向权利人取得相应授权。
+
+本项目与上述字体厂商不存在隶属、合作或背书关系。
+
 ## License
 
 [MIT](LICENSE) © 2026 samuelhou
@@ -136,4 +148,4 @@ const TARGET_HASH_KEYWORD = 'chapter';   // '' = 始终显示
 
 **Arcade Floating Key Panel** is a single-file Tampermonkey userscript that shows a draggable key pad on reading pages and dispatches synthetic `KeyboardEvent`s (PageDown, Ctrl+C, arrow keys) to the page. It has three layouts, per-button labels and key-combo recording, adjustable size/font, remembered position, colors sampled from the page text (with an optional fixed color), and JSON config import/export via `GM_getValue` / `GM_setValue`.
 
-The v1.9 settings dialog is split into Buttons, Appearance, and Layout & config tabs inside a Shadow DOM, with draft editing, validation, dirty-state confirmation, direct layout selection, and a responsive bottom-sheet layout on narrow screens. v1.9.1 makes Chrome font matching accept Word-style full names such as `方正金陵 Bold` by also trying the stripped family name. A `MutationObserver` plus route hooks keep the panel in sync with DOM changes, throttled to 200 ms. Edit the `@match` line before use; events are untrusted, so pages that require trusted events may ignore them. MIT licensed.
+The v1.9 settings dialog is split into Buttons, Appearance, and Layout & config tabs inside a Shadow DOM, with draft editing, validation, dirty-state confirmation, direct layout selection, and a responsive bottom-sheet layout on narrow screens. v1.9.1 makes Chrome font matching accept Word-style full names such as `方正金陵 Bold` by also trying the stripped family name. A `MutationObserver` plus route hooks keep the panel in sync with DOM changes, throttled to 200 ms. Edit the `@match` line before use; events are untrusted, so pages that require trusted events may ignore them. This project does not bundle or redistribute font files; third-party font names and font software belong to their respective owners and are not covered by the project's MIT License. MIT licensed.
