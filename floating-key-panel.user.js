@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         街机悬浮按钮面板（特定路由显示）
 // @namespace    arcade-float-buttons
-// @version      1.9
+// @version      1.9.1
 // @description  悬浮街机大按钮，可自定义单键/组合键映射，仅在指定路由显示，位置记忆，颜色跟随正文
 // @match        http://192.168.1.100:1122/vue/index.html*
 // @grant        GM_setValue
@@ -37,6 +37,16 @@
     };
 
     const TAB_ORDER = ['button', 'appearance', 'layout'];
+
+    // 浏览器按字体族名匹配系统字体。Word 等程序常展示带字重/字形后缀的全名，
+    // 例如「方正金陵 Bold」；这些后缀会在解析时逐级去掉，作为候选族名。
+    const FONT_STYLE_TOKENS = new Set([
+        'thin', 'hairline', 'extralight', 'ultralight', 'light', 'semilight',
+        'regular', 'normal', 'roman', 'book', 'medium', 'demibold', 'semibold',
+        'bold', 'extrabold', 'ultrabold', 'black', 'heavy',
+        'italic', 'oblique', 'condensed', 'narrow', 'wide', 'expanded',
+        'extra', 'semi', 'demi', 'ultra', 'b', 'r', 'l'
+    ]);
 
     /* ===================== 配置模型 ===================== */
 
@@ -170,7 +180,7 @@
             layout: layout,
             btnSize: btnSize,
             pos: pos,
-            font: typeof source.font === 'string' ? source.font.trim() : '',
+            font: cleanFontName(source.font),
             fontSize: normalizeFontSize(source.fontSize),
             textColor: textColor,
             buttons: buttons
@@ -423,6 +433,89 @@
         return FALLBACK_TEXT_COLOR;
     }
 
+    /* ===================== 字体族解析 ===================== */
+
+    function cleanFontName(value) {
+        if (typeof value !== 'string') return '';
+        let name = value.trim();
+        while (name.length >= 2) {
+            const first = name[0];
+            const last = name[name.length - 1];
+            const quoted = (first === '"' && last === '"')
+                || (first === "'" && last === "'")
+                || (first === '“' && last === '”');
+            if (!quoted) break;
+            name = name.slice(1, -1).trim();
+        }
+        return name.replace(/\s+/g, ' ');
+    }
+
+    function fontFamilyCandidates(value) {
+        const original = cleanFontName(value);
+        const candidates = [];
+        const seen = new Set();
+        const add = name => {
+            const cleaned = cleanFontName(name);
+            const key = cleaned.toLowerCase();
+            if (cleaned && !seen.has(key)) {
+                seen.add(key);
+                candidates.push(cleaned);
+            }
+        };
+
+        add(original);
+        let current = original;
+        for (let i = 0; i < 6; i++) {
+            const match = current.match(/^(.*?)(?:[\s_-]+)([A-Za-z]+)$/);
+            if (!match) break;
+            const base = match[1].trim();
+            const token = match[2].toLowerCase();
+            if (!base || !FONT_STYLE_TOKENS.has(token)) break;
+            current = base;
+            add(base);
+        }
+        return candidates;
+    }
+
+    function quotedFontName(name) {
+        return '"' + name.replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '"';
+    }
+
+    function fontFamilyStack(font) {
+        const candidates = fontFamilyCandidates(font);
+        const preferred = candidates.map(quotedFontName).join(', ');
+        const fallback = '-apple-system, "Segoe UI", "Microsoft YaHei", sans-serif';
+        return preferred ? preferred + ', ' + fallback : fallback;
+    }
+
+    // Canvas 宽度对比只是提示性检测，不阻止保存，也不参与最终 CSS 选择。
+    function fontAppearsAvailable(font) {
+        const candidates = fontFamilyCandidates(font);
+        if (!candidates.length) return true;
+        let context;
+        try {
+            const canvas = document.createElement('canvas');
+            context = canvas.getContext && canvas.getContext('2d');
+        } catch (_) {}
+        if (!context) return true;
+
+        const sample = 'mmmmmmmmmmlli1WQ 方正金陵测试 ABC abc 123';
+        const fallbacks = ['monospace', 'serif', 'sans-serif'];
+        try {
+            for (const fallback of fallbacks) {
+                context.font = '40px ' + fallback;
+                const baseline = context.measureText(sample).width;
+                for (const name of candidates) {
+                    context.font = '40px ' + quotedFontName(name) + ', ' + fallback;
+                    if (Math.abs(context.measureText(sample).width - baseline) > 0.01) return true;
+                }
+            }
+        } catch (_) {
+            return true;
+        }
+        return false;
+    }
+
     /* ===================== 悬浮面板 ===================== */
 
     let root, panel, handle, btnWrap;
@@ -586,11 +679,6 @@
         applyPosition();
     }
 
-    function quotedFontFamily(font) {
-        const safeName = font.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
-        return `"${safeName}", -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif`;
-    }
-
     function createButton(b, size, textColor) {
         const el = document.createElement('div');
         el.dataset.id = b.id;
@@ -619,7 +707,7 @@
         el.style.borderRadius = Math.round(size / 9) + 'px';
         el.style.color = textColor;
         el.style.borderColor = textColor;
-        el.style.fontFamily = config.font ? quotedFontFamily(config.font) : 'inherit';
+        el.style.fontFamily = config.font ? fontFamilyStack(config.font) : 'inherit';
         el.style.fontSize = config.fontSize
             ? (/^\d+(?:\.\d+)?$/.test(config.fontSize) ? config.fontSize + 'px' : config.fontSize)
             : Math.max(12, Math.floor(size / 5)) + 'px';
@@ -1040,6 +1128,12 @@
             font-size: 11px;
             line-height: 1.55;
         }
+        .field-warning {
+            margin: 6px 0 0;
+            color: var(--warning);
+            font-size: 11px;
+            line-height: 1.55;
+        }
         .field-status {
             min-height: 18px;
             margin: 9px 0 0;
@@ -1358,8 +1452,10 @@
                                 <div class="field">
                                     <label class="field-label" for="arcade-font">字体名</label>
                                     <input class="control" id="arcade-font" type="text" autocomplete="off"
-                                        spellcheck="false" placeholder="页面默认字体" aria-describedby="arcade-font-help">
-                                    <p class="field-help" id="arcade-font-help">留空使用页面默认字体，如 Microsoft YaHei。</p>
+                                        spellcheck="false" placeholder="页面默认字体"
+                                        aria-describedby="arcade-font-help arcade-font-warning">
+                                    <p class="field-warning" id="arcade-font-warning" role="status" hidden></p>
+                                    <p class="field-help" id="arcade-font-help">留空用页面默认字体；带 Bold / Regular 等字重后缀时，会尝试字体族名。</p>
                                 </div>
                                 <div class="field">
                                     <label class="field-label" for="arcade-fontsize">字号</label>
@@ -1507,6 +1603,7 @@
             recording: false,
             liveKeys: null,
             recordSnapshot: null,
+            fontCheckTimer: null,
             errors: { size: '', fontSize: '' },
             els: {}
         };
@@ -1527,6 +1624,7 @@
         els.sizeRange = shadow.querySelector('#arcade-size-range');
         els.sizeError = shadow.querySelector('#arcade-size-error');
         els.font = shadow.querySelector('#arcade-font');
+        els.fontWarning = shadow.querySelector('#arcade-font-warning');
         els.fontSize = shadow.querySelector('#arcade-fontsize');
         els.fontSizeError = shadow.querySelector('#arcade-fontsize-error');
         els.colorSwatch = shadow.querySelector('#arcade-color-swatch');
@@ -1588,7 +1686,16 @@
         });
         els.font.addEventListener('input', () => {
             state.draft.font = els.font.value;
+            scheduleFontWarningCheck();
             updateFooterState();
+        });
+        els.font.addEventListener('blur', () => {
+            if (!settingState || settingState !== state) return;
+            if (state.fontCheckTimer) {
+                clearTimeout(state.fontCheckTimer);
+                state.fontCheckTimer = null;
+            }
+            updateFontWarning();
         });
         els.fontSize.addEventListener('input', () => {
             state.draft.fontSize = els.fontSize.value;
@@ -1713,6 +1820,10 @@
         if (!settingState) return;
         const state = settingState;
         if (state.recording) stopRecording({ cancel: true, message: '' });
+        if (state.fontCheckTimer) {
+            clearTimeout(state.fontCheckTimer);
+            state.fontCheckTimer = null;
+        }
         removeReleaseGuard();
         window.removeEventListener('keydown', onModalKeyDown, true);
         document.removeEventListener('selectionchange', rememberSelection);
@@ -1768,6 +1879,27 @@
         state.els.dirtyText.textContent = invalid
             ? '请先修正「外观」中的错误'
             : (dirty ? '有未保存的更改' : '');
+    }
+
+    function scheduleFontWarningCheck() {
+        if (!settingState) return;
+        const state = settingState;
+        if (state.fontCheckTimer) clearTimeout(state.fontCheckTimer);
+        state.fontCheckTimer = setTimeout(() => {
+            state.fontCheckTimer = null;
+            if (settingState === state) updateFontWarning();
+        }, 250);
+    }
+
+    function updateFontWarning() {
+        if (!settingState) return;
+        const state = settingState;
+        const font = cleanFontName(state.els.font.value);
+        const warning = !!font && !fontAppearsAvailable(font);
+        state.els.fontWarning.hidden = !warning;
+        state.els.fontWarning.textContent = warning
+            ? '浏览器可能未识别这个字体，将回退为系统字体。请确认已安装，或只填字体族名。'
+            : '';
     }
 
     function setFieldError(field, message) {
@@ -1830,10 +1962,15 @@
         els.sizeRange.value = String(state.draft.btnSize);
         els.font.value = state.draft.font;
         els.fontSize.value = state.draft.fontSize;
+        if (state.fontCheckTimer) {
+            clearTimeout(state.fontCheckTimer);
+            state.fontCheckTimer = null;
+        }
         els.layoutRadios.forEach(radio => { radio.checked = radio.value === state.draft.layout; });
         setFieldError('size', '');
         setFieldError('fontSize', '');
         refreshEditedButtonView();
+        updateFontWarning();
         updateResetPresetLabel();
         refreshColorUI();
         updateKeyControls();
@@ -2140,7 +2277,7 @@
         }
         const next = cloneConfig(settingState.draft);
         next.btnSize = sizeResult.value;
-        next.font = settingState.els.font.value.trim();
+        next.font = cleanFontName(settingState.els.font.value);
         next.fontSize = fontSizeResult.value;
         return next;
     }

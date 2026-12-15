@@ -10,7 +10,7 @@
 
 - **三种布局**：双键 `v2`、凸字形四键 `bump`、两行三列 `grid6`，在设置窗口里直接选择。
 - **按键自定义**：每个按钮独立设置显示文字，可录制单键或组合键（如 `Ctrl + c`）。
-- **外观可调**：按钮尺寸（24–400 px，滑块与数字联动）、字体、字号，字号留空时按尺寸自适应。
+- **外观可调**：按钮尺寸（24–400 px，滑块与数字联动）、字体、字号；字体名会自动兼容 Word 展示的带字重后缀全名（如「方正金陵 Bold」），字号留空时按尺寸自适应。
 - **位置记忆**：拖动顶部横条移动面板，位置写入 Tampermonkey 存储。
 - **颜色跟随正文**：五级取色，可存为固定色；翻页、换主题后自动重绘。
 - **配置可迁移**：导出 / 导入 JSON 时会校验结构，按布局一键恢复预设。
@@ -69,6 +69,10 @@
 
 录制按键时按下目标单键或组合键即可，Esc 取消录制并保留原来的映射。窗口使用 Shadow DOM 隔离宿主页面样式，在小屏上会自动改为贴近屏幕底部的面板，内容区可以滚动。
 
+### 字体名
+
+在「外观」中填写字体名时，脚本会同时尝试完整名称和去掉末尾字重/字形后缀后的字体族名。例如 `方正金陵 Bold` 会依次作为 `方正金陵 Bold`、`方正金陵` 交给浏览器匹配，`FZJinLing Bold Regular` 也会继续回退到 `FZJinLing`。如果浏览器仍检测不到对应字体，字体输入框下方会显示琥珀色提示（不会阻止保存）；可检查字体是否已对当前 Windows 用户安装，或只填字体族名后重试。
+
 ## 颜色
 
 取色优先级（高 → 低）：固定色 `textColor` → 选区所在元素 → `CONTENT_SELECTORS` 容器内最内层文字元素 → 整页最内层文字元素 → `body`，最后兜底 `#000000`。
@@ -111,7 +115,7 @@ const TARGET_HASH_KEYWORD = 'chapter';   // '' = 始终显示
 
 ## 版本
 
-当前版本 `1.9`，下载与历史版本见 [Releases](https://github.com/samuelhou/floating-key-panel/releases)。
+当前版本 `1.9.1`，下载与历史版本见 [Releases](https://github.com/samuelhou/floating-key-panel/releases)。
 
 ## License
 
@@ -123,4 +127,4 @@ const TARGET_HASH_KEYWORD = 'chapter';   // '' = 始终显示
 
 **Arcade Floating Key Panel** is a single-file Tampermonkey userscript that shows a draggable key pad on reading pages and dispatches synthetic `KeyboardEvent`s (PageDown, Ctrl+C, arrow keys) to the page. It has three layouts, per-button labels and key-combo recording, adjustable size/font, remembered position, colors sampled from the page text (with an optional fixed color), and JSON config import/export via `GM_getValue` / `GM_setValue`.
 
-The v1.9 settings dialog is split into Buttons, Appearance, and Layout & config tabs inside a Shadow DOM, with draft editing, validation, dirty-state confirmation, direct layout selection, and a responsive bottom-sheet layout on narrow screens. A `MutationObserver` plus route hooks keep the panel in sync with DOM changes, throttled to 200 ms. Edit the `@match` line before use; events are untrusted, so pages that require trusted events may ignore them. MIT licensed.
+The v1.9 settings dialog is split into Buttons, Appearance, and Layout & config tabs inside a Shadow DOM, with draft editing, validation, dirty-state confirmation, direct layout selection, and a responsive bottom-sheet layout on narrow screens. v1.9.1 makes Chrome font matching accept Word-style full names such as `方正金陵 Bold` by also trying the stripped family name. A `MutationObserver` plus route hooks keep the panel in sync with DOM changes, throttled to 200 ms. Edit the `@match` line before use; events are untrusted, so pages that require trusted events may ignore them. MIT licensed.
