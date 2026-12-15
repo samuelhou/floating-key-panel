@@ -32,7 +32,7 @@
 1. 浏览器安装 **Tampermonkey**（Chrome / Edge / Firefox / Safari）。
 2. 打开安装链接，Tampermonkey 会拦截并弹出安装页：
    - 跟随 main 分支（推荐）：<https://raw.githubusercontent.com/samuelhou/floating-key-panel/main/floating-key-panel.user.js>
-   - 上一个已发布版本 v1.8：<https://github.com/samuelhou/floating-key-panel/releases/tag/v1.8>
+   - 固定版本 v1.9：<https://github.com/samuelhou/floating-key-panel/releases/tag/v1.9>
 3. 把脚本头部的 `@match` 换成你要用的网站：
 
 ```javascript
